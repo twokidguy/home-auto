@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14110f">
+<title>Home Lights</title>
+<meta name="claude:search" content="A smart home light control app for LIFX bulbs. Lights are grouped by room with power toggles, brightness and warmth sliders, color swatches, scenes and effects. Dark, warm interface where each light card glows in the bulb's current color. Includes a demo mode with sample lights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14110f;--panel:#1f1a17;--line:#2e2723;--ink:#f6efe8;--dim:#a8998c;--amber:#ffb347;--on:#ffcf7a;--bad:#ff7a6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 16px;background:var(--line)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:12px;padding:20px 0 12px;flex-wrap:wrap}
+header h1{font-size:34px;line-height:1.05;font-weight:600;margin:0;flex:1}
+header .sub{color:var(--dim);font-size:14px;width:100%;margin-top:-6px}
+.ghost{background:transparent;border:1px solid var(--line)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 20px}
+.bar button{flex:1 1 120px}
+.allon{background:var(--on);color:#2a1d0a;font-weight:600}
+</style>
+<div class="wrap">
+<header>
+  <h1>Home Lights</h1>
+  <button class="ghost" id="refresh" aria-label="Refresh lights">Refresh</button>
+  <button class="ghost" id="settingsBtn">Settings</button>
+  <div class="sub" id="status">Connect your LIFX account to begin.</div>
+</header>
+<div class="bar" id="bar" hidden>
+  <button class="allon" id="allOn">All on</button>
+  <button id="allOff">All off</button>
+  <button id="effectsOff">Stop effects</button>
+</div>
+
+<style>
+#setup{background:var(--panel);border-radius:22px;padding:24px;margin-top:8px;max-width:560px}
+#setup h2{margin:0 0 6px;font-size:24px;font-weight:600}
+#setup p{color:var(--dim);margin:0 0 14px}
+#setup a{color:var(--amber)}
+#setup input[type=password]{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+#setup label{display:flex;gap:10px;align-items:center;margin:12px 0;color:var(--dim)}
+#setup .row{display:flex;gap:10px;flex-wrap:wrap}
+#setup .row button{flex:1 1 140px}
+#saveToken{background:var(--amber);color:#2a1d0a;font-weight:600}
+.err{color:var(--bad);margin-top:10px;min-height:1.5em}
+</style>
+<section id="setup" hidden>
+  <h2>Connect LIFX</h2>
+  <p>Create a personal access token at <a href="https://cloud.lifx.com/settings" target="_blank" rel="noopener">cloud.lifx.com/settings</a>, then paste it here. It stays in this browser only and is sent only to api.lifx.com.</p>
+  <input type="password" id="token" placeholder="Personal access token" autocomplete="off" aria-label="LIFX personal access token">
+  <label><input type="checkbox" id="remember" checked> Remember on this device</label>
+  <div class="row">
+    <button id="saveToken">Connect</button>
+    <button id="demoBtn">Try demo lights</button>
+    <button id="forget" class="ghost">Forget token</button>
+  </div>
+  <div class="err" id="setupErr"></div>
+</section>
+
+<style>
+.room h2{font-size:20px;font-weight:500;margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+.room h2 span{color:var(--dim);font-size:14px;font-weight:300}
+.room h2 button{margin-left:auto;min-height:36px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.card{position:relative;border-radius:22px;padding:16px;background:var(--panel);overflow:hidden;border:1px solid var(--line);transition:background .3s}
+.card::before{content:"";position:absolute;inset:-40% -20% auto auto;width:180px;height:180px;border-radius:50%;background:var(--glow,transparent);filter:blur(40px);opacity:var(--gi,0);transition:opacity .3s,background .3s;pointer-events:none}
+.card>*{position:relative}
+.top{display:flex;align-items:center;gap:10px}
+.top .name{flex:1;font-weight:500;line-height:1.2}
+.top .name small{display:block;color:var(--dim);font-weight:300;font-size:13px}
+.sw{width:56px;height:32px;min-height:32px;border-radius:99px;padding:0;background:#3a322c;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#bdb1a6;transition:transform .2s}
+.sw[aria-checked=true]{background:var(--on)}
+.sw[aria-checked=true]::after{transform:translateX(24px);background:#2a1d0a}
+.card.off{opacity:.75}
+.card.gone{opacity:.45}
+.slider{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--dim)}
+.slider input{flex:1;accent-color:var(--amber);height:28px}
+.slider b{width:3em;text-align:end;font-weight:500;color:var(--ink)}
+.more{margin-top:12px;width:100%;background:rgba(255,255,255,.06);font-size:14px}
+</style>
+<main id="rooms"></main>
+
+<style>
+dialog{border:0;border-radius:24px;background:var(--panel);color:var(--ink);padding:20px;width:min(520px,calc(100% - 24px));max-height:88vh}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0 0 4px;font-size:22px;font-weight:600}
+dialog h4{margin:18px 0 8px;font-weight:500;color:var(--dim);font-size:14px}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
+.swatches button{padding:0;aspect-ratio:1;border-radius:50%;border:2px solid rgba(255,255,255,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:rgba(255,255,255,.07)}
+.close{margin-top:18px;width:100%}
+</style>
+<dialog id="sheet">
+  <h3 id="sheetTitle">Light</h3>
+  <div style="color:var(--dim);font-size:14px" id="sheetSub"></div>
+  <div id="colorBlock">
+    <h4>Color</h4>
+    <div class="swatches" id="swatches"></div>
+  </div>
+  <div id="kelvinBlock">
+    <h4>Warmth</h4>
+    <div class="slider"><span>Warm</span><input type="range" id="kelvin" min="1500" max="9000" step="100" aria-label="Color temperature"><span>Cool</span><b id="kelvinVal"></b></div>
+  </div>
+  <h4>Effects</h4>
+  <div class="chips">
+    <button data-fx="breathe">Breathe</button>
+    <button data-fx="pulse">Pulse</button>
+    <button data-fx="candle">Candle</button>
+    <button data-fx="off">Stop</button>
+  </div>
+  <button class="close" id="closeSheet">Done</button>
+</dialog>
+
+<style>
+#scenesWrap h2{font-size:20px;font-weight:500;margin:30px 0 10px}
+footer{color:var(--dim);font-size:13px;margin-top:36px}
+</style>
+<section id="scenesWrap" hidden>
+  <h2>Scenes</h2>
+  <div class="chips" id="scenes"></div>
+</section>
+<footer id="foot">Uses the LIFX HTTP API. Changes go through the LIFX cloud, so allow a moment for each one.</footer>
+</div>
+
+<script>
+{
+const API = 'https://api.lifx.com/v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try { return localStorage.getItem(k) } catch { return null } },
+  set(k,v){ try { localStorage.setItem(k,v) } catch {} },
+  del(k){ try { localStorage.removeItem(k) } catch {} }
+};
+
+let token = store.get('lifx_token') || '';
+let demo = false;
+let lights = [];
+let scenes = [];
+let current = null; // light id in sheet
+
+const SWATCHES = [
+  ['Red',0,1],['Orange',30,1],['Gold',45,1],['Yellow',60,1],['Lime',90,1],['Green',120,1],
+  ['Teal',170,1],['Cyan',190,1],['Sky',210,.8],['Blue',240,1],['Indigo',260,1],['Purple',280,1],
+  ['Magenta',310,1],['Pink',330,.6],['Peach',20,.4],['Lavender',270,.35]
+];
+
+/* ---------- colour helpers ---------- */
+function kelvinRGB(k){
+  const t = k/100; let r,g,b;
+  if (t <= 66){ r = 255; g = 99.47*Math.log(t)-161.12; b = t <= 19 ? 0 : 138.52*Math.log(t-10)-305.04; }
+  else { r = 329.7*Math.pow(t-60,-0.1332); g = 288.12*Math.pow(t-60,-0.0755); b = 255; }
+  const c = v => Math.max(0,Math.min(255,Math.round(v)));
+  return [c(r),c(g),c(b)];
+}
+function lightCss(l){
+  const {hue=0,saturation=0,kelvin=3500} = l.color || {};
+  const [r,g,b] = kelvinRGB(kelvin);
+  if (saturation < 0.05) return `rgb(${r},${g},${b})`;
+  return `hsl(${Math.round(hue)} ${Math.round(40+saturation*60)}% ${Math.round(70-saturation*20)}%)`;
+}
+
+/* ---------- API ---------- */
+let rateLeft = null;
+async function call(method, path, body){
+  if (demo) return demoCall(method, path, body);
+  const res = await fetch(API + path, {
+    method,
+    headers: {'Authorization': 'Bearer ' + token, ...(body ? {'Content-Type':'application/json'} : {})},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const left = res.headers.get('X-RateLimit-Remaining');
+  if (left !== null) rateLeft = +left;
+  if (res.status === 401) throw new Error('That token was not accepted. Check it and try again.');
+  if (res.status === 429) throw new Error('Too many requests. LIFX allows about 120 per minute; wait a moment.');
+  if (!res.ok) {
+    let msg = 'LIFX error ' + res.status;
+    try { const j = await res.json(); if (j.error) msg += ': ' + j.error; } catch {}
+    throw new Error(msg);
+  }
+  if (res.status === 202 || res.status === 204) return null;
+  const txt = await res.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+const setState = (sel, state) => call('PUT', `/lights/${encodeURIComponent(sel)}/state`, {duration: .4, ...state, fast: true});
+
+/* ---------- demo ---------- */
+function demoData(){
+  const mk = (id,label,room,power,bri,color,hasColor=true) => ({
+    id, label, connected: true, power, brightness: bri, color,
+    group: {id: 'g-'+room.toLowerCase().replace(/\W/g,''), name: room},
+    product: {name: hasColor ? 'LIFX Color' : 'LIFX Mini White', capabilities: {has_color: hasColor, has_variable_color_temp: true, min_kelvin: 1500, max_kelvin: 9000}}
+  });
+  return [
+    mk('d1','Sofa lamp','Living room','on',.7,{hue:30,saturation:0,kelvin:2700}),
+    mk('d2','Ceiling','Living room','on',.5,{hue:270,saturation:.6,kelvin:3500}),
+    mk('d3','TV strip','Living room','off',.4,{hue:200,saturation:1,kelvin:3500}),
+    mk('d4','Island pendants','Kitchen','on',.9,{hue:0,saturation:0,kelvin:4000},false),
+    mk('d5','Bedside','Bedroom','off',.3,{hue:20,saturation:.3,kelvin:2200}),
+    mk('d6','Porch','Outside','on',.6,{hue:45,saturation:.8,kelvin:3000})
+  ];
+}
+function demoMatch(sel){
+  if (sel === 'all') return lights;
+  const [k,v] = sel.split(':');
+  return lights.filter(l => (k==='id' && l.id===v) || (k==='group_id' && l.group.id===v));
+}
+function parseColor(str, l){
+  const p = {};
+  str.split(' ').forEach(part => { const [k,v] = part.split(':'); if (v !== undefined) p[k] = +v; });
+  if ('hue' in p) l.color.hue = p.hue;
+  if ('saturation' in p) l.color.saturation = p.saturation;
+  if ('kelvin' in p) { l.color.kelvin = p.kelvin; if (!('saturation' in p)) l.color.saturation = 0; }
+}
+async function demoCall(method, path, body){
+  await new Promise(r => setTimeout(r, 120));
+  if (path === '/lights/all' && method === 'GET') return JSON.parse(JSON.stringify(lights.length ? lights : demoData()));
+  if (path === '/scenes') return [{uuid:'s1',name:'Movie night'},{uuid:'s2',name:'Dinner'},{uuid:'s3',name:'Wake up'}];
+  const m = path.match(/^\/lights\/([^/]+)\/(state|toggle)/);
+  if (m){
+    const sel = decodeURIComponent(m[1]);
+    demoMatch(sel).forEach(l => {
+      if (m[2] === 'toggle') l.power = l.power === 'on' ? 'off' : 'on';
+      else {
+        if (body.power) l.power = body.power;
+        if (body.brightness !== undefined) l.brightness = body.brightness;
+        if (body.color) parseColor(body.color, l);
+      }
+    });
+  }
+  return null;
+}
+
+/* ---------- render ---------- */
+function status(msg, bad){ const s = $('status'); s.textContent = msg; s.style.color = bad ? 'var(--bad)' : ''; }
+
+function rooms(){
+  const map = new Map();
+  lights.forEach(l => {
+    const g = l.group || {id:'none',name:'Other'};
+    if (!map.has(g.id)) map.set(g.id, {id: g.id, name: g.name, lights: []});
+    map.get(g.id).lights.push(l);
+  });
+  return [...map.values()].sort((a,b) => a.name.localeCompare(b.name));
+}
+
+function cardHTML(l){
+  const on = l.power === 'on';
+  const pct = Math.round((l.brightness ?? 0) * 100);
+  const cls = ['card', on ? '' : 'off', l.connected === false ? 'gone' : ''].join(' ');
+  return `<article class="${cls}" data-id="${esc(l.id)}" style="--glow:${lightCss(l)};--gi:${on ? (.25 + (l.brightness||0)*.6).toFixed(2) : 0}">
+    <div class="top">
+      <div class="name">${esc(l.label)}<small>${l.connected === false ? 'Offline' : esc(l.product?.name || '')}</small></div>
+      <button class="sw" role="switch" aria-checked="${on}" aria-label="Power ${esc(l.label)}" data-act="power"></button>
+    </div>
+    <div class="slider"><span>Bright</span><input type="range" min="1" max="100" value="${pct || 1}" data-act="bri" aria-label="Brightness ${esc(l.label)}"><b>${pct}%</b></div>
+    <button class="more" data-act="more">Color and effects</button>
+  </article>`;
+}
+
+function render(){
+  const rs = rooms();
+  $('rooms').innerHTML = rs.map(r => {
+    const anyOn = r.lights.some(l => l.power === 'on');
+    return `<section class="room"><h2>${esc(r.name)} <span>${r.lights.filter(l=>l.power==='on').length} of ${r.lights.length} on</span>
+      <button data-room="${esc(r.id)}" data-to="${anyOn ? 'off' : 'on'}">${anyOn ? 'Room off' : 'Room on'}</button></h2>
+      <div class="grid">${r.lights.map(cardHTML).join('')}</div></section>`;
+  }).join('');
+  $('bar').hidden = !lights.length;
+  $('scenesWrap').hidden = !scenes.length;
+  $('scenes').innerHTML = scenes.map(s => `<button data-scene="${esc(s.uuid)}">${esc(s.name)}</button>`).join('');
+  const onCount = lights.filter(l => l.power === 'on').length;
+  status(`${demo ? 'Demo mode · ' : ''}${lights.length} lights · ${onCount} on${rateLeft !== null ? ` · ${rateLeft} requests left this minute` : ''}`);
+}
+
+function updateCard(l){
+  const el = document.querySelector(`.card[data-id="${CSS.escape(l.id)}"]`);
+  if (el) el.outerHTML = cardHTML(l);
+  // refresh room headers + status without rebuilding cards mid-drag
+  document.querySelectorAll('.room').forEach(sec => {
+    const ids = [...sec.querySelectorAll('.card')].map(c => c.dataset.id);
+    const ls = lights.filter(x => ids.includes(x.id));
+    const anyOn = ls.some(x => x.power === 'on');
+    sec.querySelector('h2 span').textContent = `${ls.filter(x=>x.power==='on').length} of ${ls.length} on`;
+    const b = sec.querySelector('h2 button'); b.dataset.to = anyOn ? 'off' : 'on'; b.textContent = anyOn ? 'Room off' : 'Room on';
+  });
+}
+
+/* ---------- load ---------- */
+async function load(){
+  if (!token && !demo){ $('setup').hidden = false; return; }
+  status('Loading lights…');
+  try {
+    lights = await call('GET', '/lights/all') || [];
+    try { scenes = await call('GET', '/scenes') || []; } catch { scenes = []; }
+    $('setup').hidden = true;
+    render();
+  } catch (e) {
+    const msg = e instanceof TypeError ? 'Could not reach api.lifx.com from this page. Open the app file directly in a browser (see notes in Settings) or try demo mode.' : e.message;
+    status(msg, true);
+    $('setup').hidden = false;
+    $('setupErr').textContent = msg;
+  }
+}
+
+async function act(fn, l){
+  try { await fn(); if (l) updateCard(l); else render(); status($('status').textContent); }
+  catch (e) { status(e.message, true); }
+}
+
+/* ---------- events ---------- */
+const timers = {};
+function debounce(key, ms, fn){ clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); }
+
+$('rooms').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.room){
+    const to = b.dataset.to, gid = b.dataset.room;
+    lights.filter(l => (l.group?.id) === gid).forEach(l => l.power = to);
+    return act(() => setState('group_id:' + gid, {power: to}));
+  }
+  const card = b.closest('.card'); const l = lights.find(x => x.id === card?.dataset.id); if (!l) return;
+  if (b.dataset.act === 'power'){
+    l.power = l.power === 'on' ? 'off' : 'on';
+    act(() => setState('id:' + l.id, {power: l.power}), l);
+  }
+  if (b.dataset.act === 'more') openSheet(l);
+});
+
+$('rooms').addEventListener('input', e => {
+  if (e.target.dataset.act !== 'bri') return;
+  const card = e.target.closest('.card'); const l = lights.find(x => x.id === card.dataset.id);
+  const v = +e.target.value / 100;
+  card.querySelector('.slider b').textContent = e.target.value + '%';
+  l.brightness = v; l.power = 'on';
+  card.style.setProperty('--gi', (.25 + v*.6).toFixed(2));
+  debounce('bri' + l.id, 250, () => act(() => setState('id:' + l.id, {brightness: v, power: 'on'}), l));
+});
+
+$('allOn').onclick = () => { lights.forEach(l => l.power = 'on'); act(() => setState('all', {power:'on'})); };
+$('allOff').onclick = () => { lights.forEach(l => l.power = 'off'); act(() => setState('all', {power:'off'})); };
+$('effectsOff').onclick = () => act(() => call('POST', '/lights/all/effects/off', {power_off:false}));
+$('refresh').onclick = load;
+
+$('scenes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  act(async () => { await call('PUT', `/scenes/scene_id:${encodeURIComponent(b.dataset.scene)}/activate`, {duration: 1}); if (!demo) setTimeout(load, 1500); });
+});
+
+/* ---------- light sheet ---------- */
+const sheet = $('sheet');
+function openSheet(l){
+  current = l.id;
+  const caps = l.product?.capabilities || {};
+  $('sheetTitle').textContent = l.label;
+  $('sheetSub').textContent = `${l.group?.name || ''} · ${l.product?.name || ''}`;
+  $('colorBlock').hidden = caps.has_color === false;
+  $('kelvinBlock').hidden = caps.has_variable_color_temp === false;
+  const k = $('kelvin');
+  k.min = caps.min_kelvin || 1500; k.max = caps.max_kelvin || 9000; k.value = l.color?.kelvin || 3500;
+  $('kelvinVal').textContent = k.value + 'K';
+  $('swatches').innerHTML = SWATCHES.map(([n,h,s]) =>
+    `<button data-h="${h}" data-s="${s}" aria-label="${n}" title="${n}" style="background:hsl(${h} ${40+s*60}% ${70-s*20}%)"></button>`).join('');
+  sheet.showModal();
+}
+const cur = () => lights.find(x => x.id === current);
+$('swatches').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const l = cur();
+  l.color = {...l.color, hue: +b.dataset.h, saturation: +b.dataset.s}; l.power = 'on';
+  act(() => setState('id:' + l.id, {color: `hue:${b.dataset.h} saturation:${b.dataset.s}`, power: 'on'}), l);
+});
+$('kelvin').addEventListener('input', e => {
+  const l = cur(), v = +e.target.value;
+  $('kelvinVal').textContent = v + 'K';
+  l.color = {...l.color, kelvin: v, saturation: 0}; l.power = 'on';
+  debounce('k', 250, () => act(() => setState('id:' + l.id, {color: `kelvin:${v}`, power: 'on'}), l));
+});
+document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => {
+  const l = cur(), sel = encodeURIComponent('id:' + l.id), fx = b.dataset.fx;
+  const base = l.color?.saturation > .05 ? `hue:${l.color.hue} saturation:${l.color.saturation}` : `kelvin:${l.color?.kelvin || 3500}`;
+  const req = {
+    breathe: () => call('POST', `/lights/${sel}/effects/breathe`, {color: base, period: 3, cycles: 20, power_on: true}),
+    pulse:   () => call('POST', `/lights/${sel}/effects/pulse`, {color: 'white', period: .6, cycles: 6, power_on: true}),
+    candle:  () => call('POST', `/lights/${sel}/effects/flame`, {period: 5, duration: 600, power_on: true}),
+    off:     () => call('POST', `/lights/${sel}/effects/off`, {power_off: false})
+  }[fx];
+  act(req, l);
+});
+$('closeSheet').onclick = () => sheet.close();
+
+/* ---------- setup ---------- */
+$('settingsBtn').onclick = () => { $('setup').hidden = !$('setup').hidden; $('setupErr').textContent = ''; };
+$('saveToken').onclick = () => {
+  const t = $('token').value.trim();
+  if (!t){ $('setupErr').textContent = 'Paste a token first.'; return; }
+  token = t; demo = false; lights = [];
+  $('token').value = '';
+  if ($('remember').checked) store.set('lifx_token', t); else store.del('lifx_token');
+  load();
+};
+$('demoBtn').onclick = () => { demo = true; lights = []; load(); };
+$('forget').onclick = () => { store.del('lifx_token'); token = ''; demo = false; lights = []; scenes = []; render(); $('setup').hidden = false; status('Token removed from this device.'); };
+
+load();
+}
+</script>
+</body>
+</html>
